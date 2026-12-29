@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Code Autotyper — Cross-Platform Desktop App</title>
+  <link rel="icon" href="data:," />
   <style>
     :root {
       --bg: #0d1017;
@@ -57,6 +58,7 @@
       color: var(--muted);
     }
     .pill.typing, .pill.countdown { border-color: var(--accent); color: var(--accent); }
+    .pill.planning { border-color: var(--warn); color: var(--warn); }
     .pill.paused { border-color: var(--warn); color: var(--warn); }
     .pill.completed { border-color: var(--ok); color: var(--ok); }
     .pill.error, .pill.stopped { border-color: var(--danger); color: var(--danger); }
@@ -233,7 +235,145 @@
       line-height: 1.5;
       margin: 8px 0 0;
     }
-    #fileInput { display: none; }
+    #fileInput, #profileFile { display: none; }
+
+    /* ---- Typing behaviour ---- */
+    .section-title {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-wrap: wrap; margin: 0 0 10px;
+    }
+    .section-title h2 { font-size: 1rem; margin: 0; letter-spacing: -0.01em; }
+    .behaviour {
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
+    }
+    .profile-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+    .profile-bar select { min-width: 230px; max-width: 100%; }
+    .profile-note { font-size: 0.8rem; color: var(--muted); margin: 6px 0 0; }
+    .profile-note .modified { color: var(--warn); }
+    .main-controls {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px 16px; margin-top: 12px;
+    }
+    .ctl { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .ctl-head { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--text); }
+    .ctl-head label { flex: 1; min-width: 0; }
+    .ctl-val { font-size: 0.78rem; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .ctl-help { font-size: 0.74rem; color: var(--muted); margin: 0; line-height: 1.35; }
+    .ctl.disabled { opacity: 0.45; }
+    .ctl .wpm-row input[type="number"] { width: 84px; }
+    .reset-btn {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 0 5px; font-size: 0.85rem; line-height: 1.3; font-weight: 400; border-radius: 5px;
+    }
+    .reset-btn:hover { background: #242d40; color: var(--text); }
+    .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; }
+    .switch input { accent-color: var(--accent); width: 16px; height: 16px; }
+    details.adv { margin-top: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); }
+    details.adv > summary {
+      cursor: pointer; padding: 10px 12px; font-size: 0.88rem; font-weight: 600; list-style-position: inside;
+    }
+    details.adv[open] > summary { border-bottom: 1px solid var(--border); }
+    .adv-body { padding: 4px 12px 12px; }
+    details.group { border-bottom: 1px solid var(--border); }
+    details.group:last-child { border-bottom: none; }
+    details.group > summary { cursor: pointer; padding: 10px 2px; font-size: 0.85rem; color: var(--text); }
+    .group-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 16px;
+      padding: 4px 2px 12px;
+    }
+    .group-tools { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+    .group-note { grid-column: 1 / -1; font-size: 0.78rem; color: var(--muted); margin: 0; line-height: 1.45; }
+    .estimate-bar {
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px;
+      font-size: 0.84rem; color: var(--muted);
+    }
+    .estimate-bar strong { color: var(--text); font-weight: 600; }
+    .msg { font-size: 0.8rem; margin: 8px 0 0; line-height: 1.45; }
+    .msg:empty { display: none; }
+    .msg.error { color: #ff9b9b; }
+    .msg.warn { color: #ffd79a; }
+    .msg.info { color: var(--muted); }
+    .msg ul { margin: 4px 0 0; padding-left: 18px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    input[type="range"] { accent-color: var(--accent); }
+    input:disabled, select:disabled, button.reset-btn:disabled { cursor: not-allowed; }
+
+    /* ---- Preview ---- */
+    .preview-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .preview-out {
+      margin: 12px 0 0; min-height: 180px; max-height: 340px; overflow: auto;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 13px; line-height: 1.5; color: #f1f5fc;
+    }
+    .preview-out .typo { color: #ff8080; background: rgba(229, 83, 83, 0.18); border-radius: 2px; }
+    .preview-out .cursor {
+      display: inline-block; width: 2px; height: 1.15em; background: var(--accent);
+      vertical-align: text-bottom; animation: blink 1s steps(1) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .preview-out .cursor { animation: none; } }
+    .pv-status { font-size: 0.82rem; color: var(--muted); min-height: 1.2em; margin-top: 8px; }
+    .pv-stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px;
+    }
+    .pv-stat { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+    .pv-stat .k { font-size: 0.72rem; color: var(--muted); }
+    .pv-stat .v { font-size: 0.95rem; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    #ikiGraph { width: 100%; height: 90px; margin-top: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; }
+    .graph-legend { font-size: 0.74rem; color: var(--muted); margin-top: 4px; }
+    .graph-legend span { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: middle; }
+
+    dialog {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; width: min(420px, 92vw);
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+    dialog h3 { margin: 0 0 10px; font-size: 1rem; }
+    dialog input[type="text"] {
+      width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 0.9rem;
+    }
+    dialog .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    /* ---- Duration estimate panel ---- */
+    .est-panel {
+      margin-top: 14px; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px;
+    }
+    .est-top { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-start; justify-content: space-between; }
+    .est-main { min-width: 0; }
+    .est-label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .est-big { font-size: 2.2rem; font-weight: 700; line-height: 1.15; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .est-sub { font-size: 0.86rem; color: var(--muted); margin-top: 2px; }
+    .est-badge { font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); text-transform: none; letter-spacing: 0; color: var(--muted); }
+    .est-badge.calc { color: var(--accent); border-color: var(--accent); }
+    .est-badge.stale { color: var(--warn); border-color: var(--warn); }
+    .est-badge.err { color: #ff9b9b; border-color: var(--danger); }
+    .est-badge.live { color: var(--ok); border-color: var(--ok); }
+    .est-panel.is-stale .est-big, .est-panel.is-stale .est-grid dd { opacity: 0.55; }
+    .est-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 8px 22px; margin: 0; flex: 1 1 280px; min-width: 0; max-width: 560px; }
+    .est-grid div { display: flex; flex-direction: column; min-width: 0; }
+    .est-grid dt { font-size: 0.72rem; color: var(--muted); }
+    .est-grid dd { margin: 0; font-size: 0.95rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .est-panel details { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
+    .est-panel summary { cursor: pointer; font-size: 0.86rem; color: var(--muted); }
+    .est-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .est-table th, .est-table td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    .est-table .num { text-align: right; white-space: nowrap; }
+    .est-table tr.current { background: rgba(79, 140, 255, 0.14); }
+    .est-table tr.total td { font-weight: 600; }
+    .est-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+    .est-row input[type="number"] { width: 68px; }
+    .table-scroll { max-width: 100%; overflow-x: auto; }
+    .est-note { font-size: 0.76rem; color: var(--muted); margin: 10px 0 0; line-height: 1.45; }
+    .est-result { font-size: 0.84rem; margin-top: 8px; line-height: 1.5; }
+    .est-result.bad { color: #ffd79a; }
+    @media (max-width: 560px) {
+      body { padding: 10px; }
+      .profile-bar select { min-width: 0; flex: 1 1 100%; }
+      .est-big { font-size: 1.8rem; }
+    }
   </style>
 </head>
 <body>
@@ -318,10 +458,6 @@
           <span>Dismiss autocomplete popup (Esc before Enter)</span>
         </label>
         <label class="toggle">
-          <input id="naturalPacing" type="checkbox" checked />
-          <span>Smooth natural typing cadence</span>
-        </label>
-        <label class="toggle">
           <input id="keepTabs" type="checkbox" />
           <span>Send literal Tab keys (instead of 4 spaces)</span>
         </label>
@@ -330,6 +466,73 @@
           <span>Normalize smart quotes &amp; CRLF to plain ASCII</span>
         </label>
       </div>
+
+      <section class="behaviour" aria-labelledby="behaviourTitle">
+        <div class="section-title">
+          <h2 id="behaviourTitle">Typing Behaviour</h2>
+          <div class="profile-bar">
+            <label for="profileSelect" class="stats">Profile</label>
+            <select id="profileSelect"></select>
+            <button id="profSave" class="secondary small" type="button">Save</button>
+            <button id="profDuplicate" class="secondary small" type="button">Duplicate</button>
+            <button id="profRename" class="secondary small" type="button">Rename</button>
+            <button id="profDelete" class="secondary small" type="button">Delete</button>
+            <button id="profReset" class="secondary small" type="button">Reset</button>
+            <button id="profExport" class="secondary small" type="button">Export</button>
+            <button id="profImport" class="secondary small" type="button">Import</button>
+            <input id="profileFile" type="file" accept=".json,application/json" />
+          </div>
+        </div>
+        <p id="profileNote" class="profile-note"></p>
+        <div id="mainControls" class="main-controls"></div>
+        <div class="estimate-bar">
+          <span id="estimateText" aria-live="polite">Estimate: paste some text to see a prediction.</span>
+          <button id="previewBtn" class="secondary small" type="button">Preview</button>
+          <button id="rerollBtn" class="secondary small" type="button" title="Pick a different random plan with the same settings">New variation</button>
+        </div>
+        <div id="behaviourMsg" class="msg" role="status" aria-live="polite"></div>
+        <details class="adv" id="advanced">
+          <summary>Advanced typing settings</summary>
+          <div class="adv-body" id="advancedBody"></div>
+        </details>
+      </section>
+
+      <section id="estPanel" class="est-panel" aria-labelledby="estTitle">
+        <div class="est-top">
+          <div class="est-main">
+            <div class="est-label"><span id="estTitle">Total completion time</span><span id="estBadge" class="est-badge">estimate</span></div>
+            <div id="estTotal" class="est-big">—</div>
+            <div id="estFinish" class="est-sub" aria-live="polite">Paste some text to see how long it will take.</div>
+            <button id="estRetry" class="secondary small" type="button" hidden>Retry estimate</button>
+          </div>
+          <dl id="estGrid" class="est-grid"></dl>
+        </div>
+        <details id="estDetails">
+          <summary>Duration breakdown</summary>
+          <table id="estBreakdown" class="est-table" aria-label="Predicted duration by category"></table>
+        </details>
+        <details id="budgetBox">
+          <summary>Finish within…</summary>
+          <div class="est-row">
+            <span class="stats">Finish within</span>
+            <input id="budgetH" type="number" min="0" max="167" value="0" aria-label="Hours" /><span class="stats">h</span>
+            <input id="budgetM" type="number" min="0" max="59" value="5" aria-label="Minutes" /><span class="stats">m</span>
+            <input id="budgetS" type="number" min="0" max="59" value="0" aria-label="Seconds" /><span class="stats">s</span>
+            <button id="budgetCalc" class="secondary small" type="button">Calculate</button>
+            <button id="budgetApply" class="small" type="button" disabled>Apply this WPM</button>
+          </div>
+          <div id="budgetResult" class="est-result stats" aria-live="polite">Works out the slowest WPM that finishes in time with your current profile and settings. The countdown counts towards the time. Nothing else is changed.</div>
+        </details>
+        <details id="compareBox">
+          <summary>Compare typing times</summary>
+          <div class="est-row">
+            <button id="compareRun" class="secondary small" type="button">Compare profiles</button>
+            <span id="compareStatus" class="stats" aria-live="polite">Predicted time for this text with each built-in profile at your WPM.</span>
+          </div>
+          <div class="table-scroll"><table id="compareTable" class="est-table" aria-label="Predicted completion time per profile"></table></div>
+        </details>
+        <p class="est-note">Estimated, not guaranteed: worked out from the planned keystroke timings. Your computer, Remote Desktop and the target app add their own small delays. Profiles change rhythm and pauses, not the base typing speed; set speed with WPM.</p>
+      </section>
 
       <div class="actions">
         <button id="startBtn">Confirm &amp; Start (10s Countdown)</button>
@@ -352,7 +555,64 @@
         Global hotkeys: <strong>F8</strong> Pause/Resume · <strong>F9</strong> Emergency Stop.
       </p>
     </div>
+
+    <div class="card" id="previewCard">
+      <div class="section-title">
+        <h2>Live Preview</h2>
+        <div class="preview-controls">
+          <label for="pvSource" class="stats">Text</label>
+          <select id="pvSource">
+            <option value="input" selected>Your input</option>
+            <option value="code">Code sample</option>
+            <option value="prose">Prose sample</option>
+          </select>
+          <label for="pvSpeed" class="stats">Speed</label>
+          <select id="pvSpeed">
+            <option value="1" selected>Real time</option>
+            <option value="2">2x</option>
+            <option value="5">5x</option>
+            <option value="10">10x</option>
+            <option value="instant">Instant</option>
+          </select>
+          <button id="pvPlay" class="small" type="button">Preview</button>
+          <button id="pvPause" class="secondary small" type="button" disabled>Pause</button>
+          <button id="pvResume" class="secondary small" type="button" disabled>Resume</button>
+          <button id="pvRestart" class="secondary small" type="button" disabled>Restart</button>
+          <button id="pvStop" class="secondary small" type="button" disabled>Stop</button>
+        </div>
+      </div>
+      <pre id="pvOut" class="preview-out" aria-label="Typing preview output"><span id="pvText"></span><span id="pvTypo" class="typo"></span><span class="cursor" aria-hidden="true"></span></pre>
+      <div id="pvStatus" class="pv-status" aria-live="polite">The preview runs in this page only. It never sends keystrokes.</div>
+      <div class="pv-stats" id="pvStats"></div>
+      <canvas id="ikiGraph" width="900" height="90" aria-label="Recent gaps between keystrokes"></canvas>
+      <div class="graph-legend">Recent key gaps:
+        <span style="background:#4f8cff"></span>typing<span style="background:#8b96aa"></span>burst recovery<span style="background:#f0ad4e"></span>thinking<span style="background:#e55353"></span>mistake / correction
+      </div>
+    </div>
   </div>
+
+  <dialog id="nameDialog">
+    <form method="dialog">
+      <h3 id="nameDialogTitle">Profile name</h3>
+      <label for="nameInput" class="stats">Name</label>
+      <input id="nameInput" type="text" maxlength="60" autocomplete="off" />
+      <p id="nameDialogError" class="msg error"></p>
+      <div class="dlg-actions">
+        <button value="cancel" class="secondary small" formnovalidate>Cancel</button>
+        <button id="nameDialogOk" value="ok" class="small">OK</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="confirmDialog">
+    <form method="dialog">
+      <h3 id="confirmTitle">Are you sure?</h3>
+      <p id="confirmText" class="stats"></p>
+      <div class="dlg-actions">
+        <button value="cancel" class="secondary small">Cancel</button>
+        <button id="confirmOk" value="ok" class="danger small">OK</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     const $ = (id) => document.getElementById(id);
@@ -370,7 +630,6 @@
     const clearIndentEl = $("clearIndent");
     const eofStripEl = $("eofStrip");
     const dismissAcEl = $("dismissAc");
-    const naturalPacingEl = $("naturalPacing");
     const keepTabsEl = $("keepTabs");
     const normalizeAsciiEl = $("normalizeAscii");
 
@@ -393,12 +652,11 @@
       const text = codeInput.value;
       const lines = text ? text.replace(/\r\n/g, "\n").split("\n").length : 0;
       const chars = text.length;
-      const wpm = Math.max(15, Number(wpmEl.value) || 95);
-      const cps = (wpm * 5) / 60;
-      const newlineExtra = lines * ((Number(newlineMsEl.value) || 160) / 1000 + (modeEl.value === "vscode" ? 0.16 : 0));
-      const est = chars > 0 ? Math.max(1, Math.round(chars / cps + newlineExtra)) : 0;
-      const estStr = est >= 60 ? `${Math.floor(est / 60)}m ${est % 60}s` : `${est}s`;
-      liveStats.textContent = `${lines} lines · ${chars} chars · ~${estStr}`;
+      let est = "";
+      if (chars > 0 && typeof lastEstimate === "object" && lastEstimate) {
+        est = ` · ~${fmtDuration(lastEstimate.estimated_seconds)} predicted`;
+      }
+      liveStats.textContent = `${lines} lines · ${chars} chars${est}`;
     }
 
     function updateStartLabel() {
@@ -406,12 +664,19 @@
       startBtn.textContent = cd > 0 ? `Confirm & Start (${cd}s Countdown)` : "Confirm & Start Now";
     }
 
-    wpmRange.addEventListener("input", () => { wpmEl.value = wpmRange.value; updateStats(); });
-    wpmEl.addEventListener("input", () => { wpmRange.value = Math.min(2000, Math.max(25, Number(wpmEl.value) || 95)); updateStats(); });
-    countdownEl.addEventListener("input", updateStartLabel);
-    codeInput.addEventListener("input", updateStats);
-    modeEl.addEventListener("change", updateStats);
-    newlineMsEl.addEventListener("input", updateStats);
+    function settingsChanged() { updateStats(); if (schema) { renderAll(); saveStore(); scheduleEstimate(); } }
+    // Every way the text can change ends up here (typing, paste, Tab, file, drop, clear).
+    function onTextChanged() { updateStats(); if (schema) scheduleEstimate(); }
+    wpmRange.addEventListener("input", () => { wpmEl.value = wpmRange.value; settingsChanged(); });
+    wpmEl.addEventListener("input", () => { wpmRange.value = Math.min(2000, Math.max(25, Number(wpmEl.value) || 95)); settingsChanged(); });
+    // The countdown does not change the plan: only the totals are recomputed.
+    countdownEl.addEventListener("input", () => { updateStartLabel(); if (schema) { inputRev += 1; renderPanel(); budgetInputsChanged(); renderCompare(); } });
+    codeInput.addEventListener("input", onTextChanged);
+    modeEl.addEventListener("change", settingsChanged);
+    newlineMsEl.addEventListener("input", settingsChanged);
+    for (const el of [remoteOsEl, clearIndentEl, eofStripEl, dismissAcEl, keepTabsEl, normalizeAsciiEl]) {
+      el.addEventListener("change", settingsChanged);
+    }
 
     // Tab inside textarea inserts 4 spaces.
     codeInput.addEventListener("keydown", (e) => {
@@ -421,7 +686,7 @@
         const end = codeInput.selectionEnd;
         codeInput.value = codeInput.value.slice(0, s) + "    " + codeInput.value.slice(end);
         codeInput.selectionStart = codeInput.selectionEnd = s + 4;
-        updateStats();
+        onTextChanged();
       }
     });
 
@@ -431,7 +696,7 @@
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => { codeInput.value = reader.result; updateStats(); };
+      reader.onload = () => { codeInput.value = reader.result; onTextChanged(); };
       reader.readAsText(file);
       fileInput.value = "";
     });
@@ -444,20 +709,28 @@
       const file = e.dataTransfer.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => { codeInput.value = reader.result; updateStats(); };
+      reader.onload = () => { codeInput.value = reader.result; onTextChanged(); };
       reader.readAsText(file);
     });
 
-    $("clearBtn").addEventListener("click", () => { codeInput.value = ""; updateStats(); });
+    $("clearBtn").addEventListener("click", () => { codeInput.value = ""; onTextChanged(); });
 
-    async function api(path, method = "GET", body = null) {
-      const opts = { method, headers: {} };
+    // A random id for this page instance. Estimation channels are scoped to
+    // it, so a newer request replaces an older one from the same tab only;
+    // two tabs never cancel each other. (Kept short: the server caps channel
+    // names at 64 characters.)
+    const PAGE_ID = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
+    function chan(name) { return `${PAGE_ID}:${name}`; }
+    function isAbort(err) { return err && err.name === "AbortError"; }
+
+    async function api(path, method = "GET", body = null, signal = undefined) {
+      const opts = { method, headers: {}, signal };
       if (body !== null) {
         opts.headers["Content-Type"] = "application/json";
         opts.body = JSON.stringify(body);
       }
       const res = await fetch(path, opts);
-      return { ok: res.ok, data: await res.json() };
+      return { ok: res.ok, status: res.status, data: await res.json() };
     }
 
     async function loadInfo() {
@@ -486,33 +759,54 @@
       } catch (_) {}
     }
 
+    // `starting` covers the time between clicking Start and the server's reply
+    // (the server plans the job first): Start is disabled at once, so a second
+    // click cannot submit a duplicate job, and Stop is available throughout.
+    let starting = false;
+    let jobActive = false;
     startBtn.addEventListener("click", async () => {
+      if (starting) return;
       const code = codeInput.value;
       if (!code.trim()) {
         statusText.textContent = "Please paste or load some text/code first.";
         return;
       }
-      const payload = {
-        code,
-        countdown: Math.max(0, Number(countdownEl.value || 0)),
-        wpm: Number(wpmEl.value || 95),
-        mode: modeEl.value,
-        remote_os: remoteOsEl.value,
-        backend: backendEl.value,
-        newline_delay: (Number(newlineMsEl.value) || 160) / 1000,
-        clear_auto_indent: clearIndentEl.checked,
-        eof_strip_autoclose: eofStripEl.checked,
-        dismiss_autocomplete: dismissAcEl.checked,
-        natural_pacing: naturalPacingEl.checked,
-        keep_tabs: keepTabsEl.checked,
-        normalize_ascii: normalizeAsciiEl.checked,
-      };
-      const res = await api("/type", "POST", payload);
+      if (!lastValid) {
+        statusText.textContent = "Fix the highlighted typing settings first.";
+        return;
+      }
+      starting = true;
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      statusText.textContent = "Planning the job…";
+      const payload = buildPayload(code);
+      const startRev = inputRev;   // the input/settings this job was started with
+      if (lastEstimate && est.state === "fresh") payload.expect_plan_id = lastEstimate.plan_id;
+      let res;
+      try {
+        res = await api("/type", "POST", payload);
+      } catch (_) {
+        res = { ok: false, data: { error: "The app did not answer." } };
+      } finally {
+        starting = false;
+      }
       if (!res.ok) {
-        statusText.textContent = `Error: ${res.data.error || "Failed to start"}`;
+        if (res.data.cancelled) statusText.textContent = "Stopped before typing started. Nothing was typed.";
+        else statusText.textContent = `Error: ${res.data.error || "Failed to start"}`;
+        if (res.data.details) showMsg("error", "Some settings are invalid:", res.data.details);
       } else {
         statusText.textContent = "Countdown started — switch to your target editor now!";
+        window.__lastStart = res.data;  // inspected by automated UI tests
+        runningPlan = res.data.plan;
+        if (res.data.plan_matches_estimate === false) {
+          showMsg("warn", "The job's plan differs from the estimate that was shown (settings changed while it was being calculated). The live timer below uses the job's own plan.");
+        }
+        planSeed = newSeed();  // the next job gets a fresh variation (estimated once this one ends)
+        est.key = null;
+        est.pendingWhileBusy = true;
+        jobRun = { planId: res.data.plan.stats.plan_id, inputRev: startRev };
       }
+      pollStatus();
     });
 
     pauseBtn.addEventListener("click", () => api("/pause", "POST"));
@@ -527,6 +821,7 @@
       resumeBtn.blur();
       let left = 5;
       const tick = () => {
+        resumeLeft = left;  // shown in the duration panel's expected finish time
         if (left === 0) { cancelResume(); api("/resume", "POST"); return; }
         statusText.textContent = `Resuming in ${left}s — click back inside your editor now!`;
         left -= 1;
@@ -534,7 +829,7 @@
       tick();
       resumeTimer = setInterval(tick, 1000);
     });
-    stopBtn.addEventListener("click", () => { cancelResume(); api("/stop", "POST"); });
+    stopBtn.addEventListener("click", () => { cancelResume(); api("/stop", "POST").then(pollStatus, () => {}); });
     quitBtn.addEventListener("click", async () => {
       if (!confirm("Shut down the Code Autotyper app?")) return;
       try { await api("/shutdown", "POST"); } catch (_) {}
@@ -543,23 +838,36 @@
       stateBadge.className = "pill stopped";
     });
 
+    let lastStatus = null;
+    let runningPlan = null;
     async function pollStatus() {
       try {
         const { data } = await api("/status");
         const st = data.state || "idle";
         stateBadge.textContent = st;
         stateBadge.className = `pill ${st}`;
+        const wasActive = jobActive;
+        lastStatus = data;
 
-        const pct = data.percent || 0;
+        // Progress by predicted time (what the remaining time is based on).
+        let pct = data.percent || 0;
+        if (data.estimated_seconds > 0 && (st === "typing" || st === "paused")) {
+          pct = Math.min(100, Math.round(1000 * data.planned_progress_seconds / data.estimated_seconds) / 10);
+        } else if (st === "completed") pct = 100;
         progressBar.style.width = `${pct}%`;
         percentText.textContent = `${pct}%`;
 
         if (st !== "paused" && resumeTimer) cancelResume();  // e.g. resumed with F8
-        const active = st === "countdown" || st === "typing" || st === "paused";
-        startBtn.disabled = active;
+        const active = st === "planning" || st === "countdown" || st === "typing" || st === "paused";
+        jobActive = active || starting;
+        startBtn.disabled = active || starting || !lastValid;
         pauseBtn.disabled = !(st === "typing" || st === "countdown");
         resumeBtn.disabled = st !== "paused";
-        stopBtn.disabled = !active;
+        stopBtn.disabled = !(active || starting);
+        if (st === "planning") statusText.textContent = "Planning the job… (Stop cancels it; nothing has been typed)";
+        // Automatic estimates wait while a job runs, so planning never competes with typing.
+        if (wasActive && !jobActive && schema && est.pendingWhileBusy) queueEstimate();
+        renderPanel();
 
         if (st === "countdown") {
           countdownBanner.classList.add("show");
@@ -574,18 +882,1334 @@
         } else if (st === "paused") {
           if (!resumeTimer) statusText.textContent = "Paused — click Resume or press F8 to continue.";
         } else if (st === "completed") {
-          statusText.textContent = `Completed (${data.lines_total} lines, ${data.chars_total} chars).`;
+          statusText.textContent = data.estimate_error_percent === null && data.backend === "dryrun"
+            ? `Dry run completed (${data.lines_total} lines, ${data.chars_total} chars): nothing was typed and waits were skipped, so no time was measured; ${fmtDuration(data.estimated_seconds)} was predicted.`
+            : `Completed (${data.lines_total} lines, ${data.chars_total} chars) in ${fmtDuration(data.elapsed_seconds)} measured; ${fmtDuration(data.estimated_seconds)} was predicted (${fmtPct(data.estimate_error_percent)}).`;
         } else if (st === "stopped") {
-          statusText.textContent = "Stopped.";
+          if (!statusText.textContent.startsWith("Stopped before typing")) statusText.textContent = "Stopped.";
         } else if (st === "error") {
           statusText.textContent = `Error: ${data.error}`;
         }
       } catch (_) {}
     }
 
+    // =====================================================================
+    // Typing behaviour: schema-driven settings, profiles, estimate, preview.
+    // All timing is planned by the Python engine (POST /preview); this page
+    // only renders settings and replays the returned plan.
+    // =====================================================================
+    const STORE_KEY = "codeAutotyper.typing.v1";
+    const ENUM_LABELS = {
+      content_type: { auto: "Auto-detect", code: "Programming code", prose: "Natural language", generic: "Generic text" },
+      wpm_mode: { base: "Base WPM (pauses add time)", overall: "Target overall WPM" },
+    };
+    const MAIN_ORDER = ["enabled", "content_type", "wpm_mode", "strength", "thinking_frequency", "burst_speed", "mistakes_enabled"];
+    const GROUP_NOTES = {
+      timing: "Gaps between ordinary keys. Pauses (thinking, bursts, punctuation) are added on top and are not limited by Maximum gap.",
+      keyboard: "An approximate US QWERTY effort model. It only changes timing; which keys are sent, and keyboard layout support, are unchanged.",
+      mistakes: "Raw mode only. Corrections use Backspace and assume the target does exactly what is typed. Autocomplete, auto-correct, auto-closing brackets or a focus change can leave wrong text. Stopping mid-correction can leave a wrong letter. Check the result.",
+      dwell: "Shift and other modifiers keep the backend's fixed settle delays, so modifier keys never overlap.",
+      safety: "Newline Delay, Shift settle and editor helper delays always apply in full. For remote desktops, start with the Remote Desktop Safe profile and around 60 WPM.",
+    };
+    const SAMPLE_CODE = `#include <vector>\n#include <iostream>\n\nint sum(const std::vector<int>& v) {\n    int total = 0;\n    for (int i = 0; i < (int)v.size(); i++) {\n        total += v[i];\n    }\n    return total;\n}\n\nint main() {\n    std::vector<int> nums = {1, 2, 3};\n    std::cout << sum(nums) << std::endl;\n    return 0;\n}\n`;
+    const SAMPLE_PROSE = `Typing is rarely perfectly even. Most people type a few words quickly, slow down at commas, and pause briefly before a new sentence.\n\nLonger pauses tend to happen between paragraphs, while someone decides what to say next. Familiar words come out faster than unusual ones.\n`;
+
+    let schema = null;
+    const fieldMap = {};
+    const bindings = {};          // field name -> [render functions]
+    let store = { schema_version: 1, profiles: {}, last: null };
+    const state = { profileId: "natural_balanced", settings: {}, base: {}, classicEnabled: true };
+    let planSeed = newSeed();
+    let lastEstimate = null;
+    let lastValid = true;
+
+    function newSeed() { return Math.floor(Math.random() * 2147483646) + 1; }
+    const behaviourMsg = $("behaviourMsg");
+    function showMsg(kind, text, details) {
+      behaviourMsg.className = `msg ${kind}`;
+      behaviourMsg.textContent = text || "";
+      if (details && details.length) {
+        const ul = document.createElement("ul");
+        for (const d of details) { const li = document.createElement("li"); li.textContent = d; ul.appendChild(li); }
+        behaviourMsg.appendChild(ul);
+      }
+    }
+
+    function isClassic() { return state.profileId === "classic"; }
+    function isUserProfile(id = state.profileId) { return id.startsWith("user:"); }
+    function presetById(id) { return schema.presets.find((p) => p.id === id); }
+
+    function decimals(step) {
+      if (!step || step >= 1) return 0;
+      return Math.min(3, String(step).split(".")[1]?.length || 0);
+    }
+    function formatValue(spec, value) {
+      if (spec.kind === "bool") return value ? "On" : "Off";
+      if (spec.kind === "enum") return (ENUM_LABELS[spec.name] || {})[value] || value;
+      if (spec.name === "dwell_mean_ms" && !value) return "Auto";
+      const num = spec.kind === "int" ? String(value) : Number(value).toFixed(decimals(spec.step));
+      const unit = spec.unit === "x" ? "×" : spec.unit ? ` ${spec.unit}` : "";
+      return `${num}${unit}`;
+    }
+    function clampField(spec, raw) {
+      let v = Number(raw);
+      if (!Number.isFinite(v)) return null;
+      v = Math.min(spec.max, Math.max(spec.min, v));
+      if (spec.kind === "int") v = Math.round(v);
+      return v;
+    }
+    function sanitizeSettings(obj) {
+      const out = {};
+      for (const spec of schema.fields) {
+        const v = obj ? obj[spec.name] : undefined;
+        if (spec.kind === "bool") out[spec.name] = typeof v === "boolean" ? v : spec.default;
+        else if (spec.kind === "enum") out[spec.name] = spec.choices.includes(v) ? v : spec.default;
+        else {
+          const c = typeof v === "number" ? clampField(spec, v) : null;
+          out[spec.name] = c === null ? spec.default : c;
+        }
+      }
+      return out;
+    }
+    function profileValues(id) {
+      if (isUserProfile(id)) {
+        const p = store.profiles[id.slice(5)];
+        return p ? sanitizeSettings(p.settings) : sanitizeSettings(schema.defaults);
+      }
+      const preset = presetById(id);
+      return sanitizeSettings(preset && preset.values ? preset.values : schema.defaults);
+    }
+    function isModified() {
+      if (isClassic()) return false;
+      return schema.fields.some((f) => state.settings[f.name] !== state.base[f.name]);
+    }
+
+    // ---- storage (never stores the pasted code) ----
+    function loadStore() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== "object" || data.schema_version !== 1) throw new Error("bad store");
+        store.profiles = {};
+        for (const [id, p] of Object.entries(data.profiles || {})) {
+          if (p && typeof p.name === "string" && p.name.trim()) {
+            store.profiles[id] = { name: clipName(p.name.trim()), base_preset: p.base_preset || "custom", settings: sanitizeSettings(p.settings) };
+          }
+        }
+        store.last = data.last && typeof data.last === "object" ? data.last : null;
+      } catch (_) {
+        store = { schema_version: 1, profiles: {}, last: null };
+        showMsg("warn", "Saved typing profiles could not be read and were reset.");
+      }
+    }
+    let saveTimer = null;
+    let saveWarned = false;
+    function flushStore() {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      store.last = {
+        profile: state.profileId,
+        settings: state.settings,
+        classic_enabled: state.classicEnabled,
+        wpm: Number(wpmEl.value) || 95,
+      };
+      try {
+        localStorage.setItem(STORE_KEY, JSON.stringify(store));
+      } catch (_) {
+        if (!saveWarned) showMsg("warn", "Typing profiles could not be saved in this browser (storage is full or disabled). Use Export to keep them.");
+        saveWarned = true;
+      }
+    }
+    function saveStore() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(flushStore, 150);
+    }
+    // Do not lose a change made just before the tab is closed or reloaded.
+    window.addEventListener("pagehide", () => { if (saveTimer !== null) flushStore(); });
+
+    // ---- controls ----
+    function controlDisabled(spec) {
+      if (spec.name === "enabled") return false;
+      if (isClassic()) return true;
+      // With natural timing off, only the settings that still change the plan stay editable.
+      if (!state.settings.enabled && !(schema.constraints.apply_when_disabled || []).includes(spec.name)) return true;
+      const smart = modeEl.value === "vscode";
+      if (smart && (spec.name === "mistakes_enabled" || spec.depends_on === "mistakes_enabled")) return true;
+      if (spec.depends_on && !state.settings[spec.depends_on]) return true;
+      return false;
+    }
+    function currentValue(name) {
+      if (name === "enabled" && isClassic()) return state.classicEnabled;
+      return state.settings[name];
+    }
+    function renderAll() {
+      for (const list of Object.values(bindings)) for (const fn of list) fn();
+      renderProfileNote();
+    }
+
+    function buildControl(spec, prefix) {
+      const id = `${prefix}_${spec.name}`;
+      const wrap = document.createElement("div");
+      wrap.className = "ctl";
+      wrap.dataset.field = spec.name;
+      const head = document.createElement("div");
+      head.className = "ctl-head";
+      const label = document.createElement("label");
+      label.htmlFor = id;
+      label.textContent = spec.label;
+      const val = document.createElement("span");
+      val.className = "ctl-val";
+      // Switches and dropdowns already show their value; numbers get a readout.
+      if (spec.kind === "bool" || spec.kind === "enum") val.hidden = true;
+      const reset = document.createElement("button");
+      reset.type = "button";
+      reset.className = "reset-btn";
+      reset.textContent = "↺";
+      reset.title = "Reset to profile value";
+      reset.setAttribute("aria-label", `Reset ${spec.label}`);
+      head.append(label, val, reset);
+      wrap.appendChild(head);
+
+      let input, range;
+      if (spec.kind === "bool") {
+        const sw = document.createElement("label");
+        sw.className = "switch";
+        input = document.createElement("input");
+        input.type = "checkbox";
+        input.setAttribute("role", "switch");
+        input.id = id;
+        const txt = document.createElement("span");
+        sw.append(input, txt);
+        wrap.appendChild(sw);
+        input.addEventListener("change", () => setField(spec.name, input.checked));
+      } else if (spec.kind === "enum") {
+        input = document.createElement("select");
+        input.id = id;
+        for (const c of spec.choices) {
+          const o = document.createElement("option");
+          o.value = c;
+          o.textContent = (ENUM_LABELS[spec.name] || {})[c] || c;
+          input.appendChild(o);
+        }
+        wrap.appendChild(input);
+        input.addEventListener("change", () => setField(spec.name, input.value));
+      } else {
+        const row = document.createElement("div");
+        row.className = "wpm-row";
+        range = document.createElement("input");
+        range.type = "range";
+        range.min = spec.min; range.max = spec.max; range.step = spec.step || 1;
+        range.setAttribute("aria-label", `${spec.label} slider`);
+        input = document.createElement("input");
+        input.type = "number";
+        input.id = id;
+        input.min = spec.min; input.max = spec.max; input.step = spec.step || 1;
+        row.append(range, input);
+        wrap.appendChild(row);
+        range.addEventListener("input", () => setField(spec.name, clampField(spec, range.value)));
+        input.addEventListener("change", () => {
+          const v = clampField(spec, input.value);
+          if (v === null) { input.value = currentValue(spec.name); return; }
+          setField(spec.name, v);
+        });
+      }
+      if (spec.help) {
+        const help = document.createElement("p");
+        help.className = "ctl-help";
+        help.id = `${id}_help`;
+        help.textContent = spec.help;
+        wrap.appendChild(help);
+        input.setAttribute("aria-describedby", help.id);
+      }
+      reset.addEventListener("click", () => {
+        if (spec.name === "enabled" && isClassic()) setField("enabled", true);
+        else setField(spec.name, state.base[spec.name]);
+      });
+
+      const render = () => {
+        const v = currentValue(spec.name);
+        if (spec.kind === "bool") {
+          input.checked = !!v;
+          input.nextSibling.textContent = v ? "On" : "Off";
+        } else if (spec.kind === "enum") {
+          input.value = v;
+        } else {
+          if (document.activeElement !== input) input.value = v;
+          range.value = v;
+        }
+        val.textContent = formatValue(spec, v);
+        const dis = controlDisabled(spec);
+        wrap.classList.toggle("disabled", dis);
+        input.disabled = dis;
+        if (range) range.disabled = dis;
+        reset.disabled = dis || (isClassic() ? !(spec.name === "enabled" && !state.classicEnabled)
+                                             : v === state.base[spec.name]);
+      };
+      (bindings[spec.name] = bindings[spec.name] || []).push(render);
+      return wrap;
+    }
+
+    function setField(name, value) {
+      if (value === null || value === undefined) return;
+      const TYPO_KINDS = ["typo_substitution", "typo_repetition", "typo_transposition"];
+      if (TYPO_KINDS.includes(name) && value === false && TYPO_KINDS.every((k) => k === name || !state.settings[k])) {
+        showMsg("warn", "Keep at least one mistake type on, or turn Mistake simulation off.");
+        renderAll();
+        return;
+      }
+      if (name === "enabled" && isClassic()) {
+        state.classicEnabled = !!value;
+      } else {
+        state.settings[name] = value;
+        // Keep min/max pairs consistent instead of producing an invalid profile.
+        for (const [lo, hi] of schema.constraints.ordered_pairs) {
+          if (name === lo && state.settings[lo] > state.settings[hi]) state.settings[hi] = state.settings[lo];
+          if (name === hi && state.settings[hi] < state.settings[lo]) state.settings[lo] = state.settings[hi];
+        }
+        for (const key of schema.constraints.max_pause_capped) {
+          if (name === key && state.settings[key] > state.settings.max_pause_ms) state.settings.max_pause_ms = state.settings[key];
+          if (name === "max_pause_ms" && state.settings[key] > state.settings.max_pause_ms) state.settings[key] = state.settings.max_pause_ms;
+        }
+        // A custom mean must stay within [min, max]: setting the mean widens the
+        // range; moving min or max past a custom mean moves the mean along.
+        for (const [mean, lo, hi] of schema.constraints.mean_within || []) {
+          const m = state.settings[mean];
+          if (!m) continue;
+          if (name === mean) {
+            const v = Math.min(fieldMap[hi].max, Math.max(fieldMap[lo].min, m));
+            state.settings[mean] = v;
+            if (v < state.settings[lo]) state.settings[lo] = v;
+            if (v > state.settings[hi]) state.settings[hi] = v;
+          } else if (name === lo || name === hi) {
+            state.settings[mean] = Math.min(state.settings[hi], Math.max(state.settings[lo], m));
+          }
+        }
+      }
+      renderAll();
+      saveStore();
+      scheduleEstimate();
+    }
+
+    function buildControls() {
+      const main = $("mainControls");
+      main.innerHTML = "";
+      for (const name of MAIN_ORDER) main.appendChild(buildControl(fieldMap[name], "m"));
+      const adv = $("advancedBody");
+      adv.innerHTML = "";
+      for (const g of schema.groups) {
+        if (g.id === "general") continue;
+        const det = document.createElement("details");
+        det.className = "group";
+        det.dataset.group = g.id;
+        const sum = document.createElement("summary");
+        sum.textContent = g.label;
+        det.appendChild(sum);
+        const grid = document.createElement("div");
+        grid.className = "group-grid";
+        if (GROUP_NOTES[g.id]) {
+          const note = document.createElement("p");
+          note.className = "group-note";
+          note.textContent = GROUP_NOTES[g.id];
+          grid.appendChild(note);
+        }
+        const fields = schema.fields.filter((f) => f.group === g.id);
+        for (const f of fields) grid.appendChild(buildControl(f, "a"));
+        const tools = document.createElement("div");
+        tools.className = "group-tools";
+        const rb = document.createElement("button");
+        rb.type = "button";
+        rb.className = "secondary small";
+        rb.textContent = `Reset ${g.label.toLowerCase()}`;
+        rb.addEventListener("click", () => {
+          if (isClassic()) return;
+          for (const f of fields) state.settings[f.name] = state.base[f.name];
+          renderAll(); saveStore(); scheduleEstimate();
+        });
+        tools.appendChild(rb);
+        grid.appendChild(tools);
+        det.appendChild(grid);
+        adv.appendChild(det);
+      }
+    }
+
+    // ---- profiles ----
+    const profileSelect = $("profileSelect");
+    function renderProfileSelect() {
+      profileSelect.innerHTML = "";
+      const g1 = document.createElement("optgroup");
+      g1.label = "Built-in";
+      for (const p of schema.presets) {
+        const o = document.createElement("option");
+        o.value = p.id; o.textContent = p.label;
+        g1.appendChild(o);
+      }
+      profileSelect.appendChild(g1);
+      const ids = Object.keys(store.profiles);
+      if (ids.length) {
+        const g2 = document.createElement("optgroup");
+        g2.label = "My profiles";
+        for (const id of ids.sort((a, b) => store.profiles[a].name.localeCompare(store.profiles[b].name))) {
+          const o = document.createElement("option");
+          o.value = `user:${id}`; o.textContent = store.profiles[id].name;
+          g2.appendChild(o);
+        }
+        profileSelect.appendChild(g2);
+      }
+      profileSelect.value = state.profileId;
+    }
+    function profileName(id = state.profileId) {
+      if (isUserProfile(id)) return (store.profiles[id.slice(5)] || {}).name || "Profile";
+      return (presetById(id) || {}).label || id;
+    }
+    function renderProfileNote() {
+      const note = $("profileNote");
+      note.textContent = "";
+      if (isClassic()) {
+        note.textContent = "Classic keeps the original timing (each gap varies independently by up to 25%). Choose another profile to customise timing.";
+      } else {
+        const desc = isUserProfile() ? `Your profile, based on ${profileName(store.profiles[state.profileId.slice(5)]?.base_preset || "custom")}.`
+                                     : (presetById(state.profileId) || {}).description || "";
+        note.append(document.createTextNode(desc + " "));
+        if (isModified()) {
+          const m = document.createElement("span");
+          m.className = "modified";
+          m.textContent = isUserProfile() ? "Unsaved changes: click Save to keep them." : "Modified: click Save to keep these settings as your own profile.";
+          note.appendChild(m);
+        }
+      }
+      $("profRename").disabled = !isUserProfile();
+      $("profDelete").disabled = !isUserProfile();
+      $("profReset").disabled = !isModified();
+      $("profSave").disabled = isClassic() || (isUserProfile() && !isModified());
+      $("profDuplicate").disabled = isClassic();
+      $("profExport").disabled = isClassic();
+    }
+    function selectProfile(id, settings) {
+      state.profileId = id;
+      state.base = isClassic() ? {} : profileValues(id);
+      state.settings = settings ? sanitizeSettings(settings) : { ...state.base };
+      if (isClassic()) state.settings = profileValues("natural_balanced");
+      profileSelect.value = id;
+      renderAll(); saveStore(); scheduleEstimate();
+    }
+    profileSelect.addEventListener("change", async () => {
+      const target = profileSelect.value;
+      if (isModified()) {
+        const ok = await confirmBox("Discard changes?", `Your changes to "${profileName()}" have not been saved.`, "Discard");
+        if (!ok) { profileSelect.value = state.profileId; return; }
+      }
+      selectProfile(target);
+    });
+
+    // One pending promise per dialog. A new prompt cancels any earlier one,
+    // and close events that arrive while the dialog is open again (stale,
+    // because dialog.close() fires "close" asynchronously) are ignored.
+    function modalController(dialog, readResult) {
+      let pending = null;
+      dialog.addEventListener("close", () => {
+        if (dialog.open || !pending) return;
+        const done = pending;
+        pending = null;
+        done(readResult(dialog.returnValue === "ok"));
+      });
+      return (prepare) => new Promise((resolve) => {
+        if (pending) { const prev = pending; pending = null; prev(readResult(false)); }
+        prepare();
+        dialog.returnValue = "";
+        pending = resolve;
+        if (!dialog.open) dialog.showModal();
+      });
+    }
+    const nameDialog = $("nameDialog");
+    const openNameDialog = modalController(nameDialog, (ok) => (ok ? $("nameInput").value.trim() : null));
+    function askName(title, initial) {
+      return openNameDialog(() => {
+        $("nameDialogTitle").textContent = title;
+        $("nameInput").value = initial || "";
+        $("nameDialogError").textContent = "";
+        setTimeout(() => $("nameInput").select(), 0);
+      });
+    }
+    $("nameDialogOk").addEventListener("click", (e) => {
+      const v = $("nameInput").value.trim();
+      let err = "";
+      if (!v) err = "Enter a name.";
+      else if (v.length > 60) err = "Use at most 60 characters.";
+      else if (/[\u0000-\u001f\u007f]/.test(v)) err = "Remove control characters.";
+      if (err) { e.preventDefault(); $("nameDialogError").textContent = err; }
+    });
+    const confirmDialog = $("confirmDialog");
+    const openConfirm = modalController(confirmDialog, (ok) => ok);
+    function confirmBox(title, text, okLabel = "OK") {
+      return openConfirm(() => {
+        $("confirmTitle").textContent = title;
+        $("confirmText").textContent = text;
+        $("confirmOk").textContent = okLabel;
+      });
+    }
+    const MAX_NAME = 60;
+    // Shorten to at most `max` UTF-16 units without splitting a character
+    // (emoji and other astral characters are two units).
+    function clipName(text, max = MAX_NAME) {
+      let out = "";
+      for (const ch of text) {
+        if (out.length + ch.length > max) break;
+        out += ch;
+      }
+      return out;
+    }
+    // A name no other profile uses. The suffix " (n)" always fits: the base
+    // name is shortened to make room for it. Candidates for different n are
+    // all different, so among names.size + 1 of them one is free and the loop
+    // always ends.
+    function uniqueName(name, exceptId = null) {
+      const base = clipName(String(name).trim());
+      const names = new Set(Object.entries(store.profiles).filter(([id]) => id !== exceptId).map(([, p]) => p.name));
+      if (!names.has(base)) return base;
+      for (let i = 2; i <= names.size + 2; i++) {
+        const suffix = ` (${i})`;
+        const candidate = clipName(base, MAX_NAME - suffix.length) + suffix;
+        if (!names.has(candidate)) return candidate;
+      }
+      throw new Error("uniqueName: no free name (unreachable)");
+    }
+    window.__uniqueName = uniqueName;  // used by automated UI tests
+    window.__profileStore = () => store;  // used by automated UI tests
+    function newProfileId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+    function basePresetOf(id) {
+      return isUserProfile(id) ? (store.profiles[id.slice(5)]?.base_preset || "custom") : id;
+    }
+    function createProfile(name, settings, base) {
+      let id = newProfileId();
+      while (store.profiles[id]) id = newProfileId();
+      store.profiles[id] = { name: uniqueName(name), base_preset: base, settings: sanitizeSettings(settings) };
+      renderProfileSelect();
+      selectProfile(`user:${id}`);
+      return id;
+    }
+
+    $("profSave").addEventListener("click", async () => {
+      if (isClassic()) return;
+      if (isUserProfile()) {
+        store.profiles[state.profileId.slice(5)].settings = { ...state.settings };
+        state.base = { ...state.settings };
+        renderAll(); saveStore();
+        showMsg("info", `Saved "${profileName()}".`);
+        return;
+      }
+      const name = await askName("Save as a new profile", `My ${profileName()}`);
+      if (!name) return;
+      createProfile(name, state.settings, basePresetOf(state.profileId));
+      showMsg("info", `Saved "${profileName()}".`);
+    });
+    $("profDuplicate").addEventListener("click", async () => {
+      if (isClassic()) return;
+      const name = await askName("Duplicate profile", `${profileName()} copy`);
+      if (!name) return;
+      createProfile(name, state.settings, basePresetOf(state.profileId));
+      showMsg("info", `Created "${profileName()}".`);
+    });
+    $("profRename").addEventListener("click", async () => {
+      if (!isUserProfile()) return;
+      const p = store.profiles[state.profileId.slice(5)];
+      const name = await askName("Rename profile", p.name);
+      if (!name || name === p.name) return;
+      p.name = uniqueName(name, state.profileId.slice(5));
+      renderProfileSelect(); renderAll(); saveStore();
+      showMsg("info", p.name === name ? `Renamed to "${p.name}".` : `Renamed to "${p.name}" ("${name}" is already used).`);
+    });
+    $("profDelete").addEventListener("click", async () => {
+      if (!isUserProfile()) return;
+      const name = profileName();
+      if (!(await confirmBox("Delete profile?", `"${name}" will be removed from this browser.`, "Delete"))) return;
+      const base = basePresetOf(state.profileId);
+      delete store.profiles[state.profileId.slice(5)];
+      renderProfileSelect();
+      selectProfile(presetById(base) ? base : "natural_balanced");
+      showMsg("info", `Deleted "${name}".`);
+    });
+    $("profReset").addEventListener("click", () => {
+      if (isClassic()) return;
+      state.settings = { ...state.base };
+      renderAll(); saveStore(); scheduleEstimate();
+      showMsg("info", "Settings reset to the profile's saved values.");
+    });
+    $("profExport").addEventListener("click", () => {
+      if (isClassic()) return;
+      const doc = {
+        format: schema.profile_format,
+        schema_version: schema.schema_version,
+        name: profileName(),
+        base_preset: basePresetOf(state.profileId) === "classic" ? "custom" : basePresetOf(state.profileId),
+        settings: state.settings,
+      };
+      const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${doc.name.replace(/[^\w.-]+/g, "_") || "profile"}.autotyper-profile.json`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+      window.__lastExport = doc;  // inspected by automated UI tests
+      showMsg("info", `Exported "${doc.name}".`);
+    });
+    $("profImport").addEventListener("click", () => $("profileFile").click());
+    $("profileFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      await importProfileText(await file.text());
+    });
+    async function importProfileText(text) {
+      let doc;
+      try { doc = JSON.parse(text); } catch (err) { showMsg("error", `Import failed: the file is not valid JSON (${err.message}).`); return false; }
+      const res = await api("/pacing/validate", "POST", { document: doc });
+      if (!res.ok) { showMsg("error", "Import failed: the profile is not compatible.", res.data.details || [res.data.error]); return false; }
+      createProfile(res.data.name, res.data.settings, res.data.base_preset);
+      showMsg(res.data.warnings.length ? "warn" : "info", `Imported "${profileName()}".`, res.data.warnings);
+      return true;
+    }
+    window.__importProfileText = importProfileText;  // used by automated UI tests
+
+    // ---- payload, estimate ----
+    function buildPayload(code) {
+      const payload = {
+        code,
+        countdown: Math.max(0, Number(countdownEl.value || 0)),
+        wpm: Number(wpmEl.value || 95),
+        mode: modeEl.value,
+        remote_os: remoteOsEl.value,
+        backend: backendEl.value,
+        newline_delay: (Number(newlineMsEl.value) || 160) / 1000,
+        clear_auto_indent: clearIndentEl.checked,
+        eof_strip_autoclose: eofStripEl.checked,
+        dismiss_autocomplete: dismissAcEl.checked,
+        natural_pacing: isClassic() ? state.classicEnabled : !!state.settings.enabled,
+        keep_tabs: keepTabsEl.checked,
+        normalize_ascii: normalizeAsciiEl.checked,
+        seed: planSeed,
+      };
+      if (isClassic()) {
+        payload.typing_profile = "classic";
+      } else {
+        payload.typing_profile = isUserProfile() ? "custom" : state.profileId;
+        payload.pacing = { ...state.settings };
+      }
+      return payload;
+    }
+    window.__buildPayload = buildPayload;  // used by automated UI tests
+
+    // Durations: hours, minutes and seconds; short jobs keep their decimals
+    // so a 0.4 s job never shows as "0s".
+    function fmtDuration(sec) {
+      if (!Number.isFinite(sec) || sec <= 0) return "0s";
+      if (sec < 0.01) return "<0.01s";
+      if (sec < 1) return `${sec.toFixed(2)}s`;
+      if (sec < 10) return `${sec.toFixed(1)}s`;
+      const t = Math.round(sec);
+      const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), r = t % 60;
+      const two = (n) => String(n).padStart(2, "0");
+      if (h) return `${h}h ${two(m)}m ${two(r)}s`;
+      if (m) return `${m}m ${two(r)}s`;
+      return `${r}s`;
+    }
+    function fmtClock(secondsFromNow) {
+      const d = new Date(Date.now() + Math.max(0, secondsFromNow) * 1000);
+      const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+      return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} ${time}`;
+    }
+    function fmtPct(p) {
+      if (p === null || p === undefined || !Number.isFinite(p)) return "no estimate";
+      return `${p >= 0 ? "+" : ""}${p.toFixed(1)}% vs estimate`;
+    }
+    function countdownSeconds() { return Math.max(0, Math.floor(Number(countdownEl.value) || 0)); }
+    function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
+
+    const BREAKDOWN_LABELS = [
+      ["typing", "Active typing (key gaps and holds)"],
+      ["modifier", "Shift and modifier settle"],
+      ["thinking", "Thinking pauses"],
+      ["recovery", "Burst recovery pauses"],
+      ["context", "Contextual pauses"],
+      ["corrections", "Mistake corrections"],
+      ["newline_helpers", "Newlines and editor helpers"],
+    ];
+    const estimateText = $("estimateText");
+    const estPanel = $("estPanel");
+    // Estimate requests: debounced, one at a time, the previous one aborted,
+    // and any reply that is older than the latest change ignored (`seq`).
+    // Identical requests are not repeated (`key`).
+    const est = { seq: 0, timer: null, ctrl: null, key: null, state: "empty", message: "", pendingWhileBusy: false };
+    function estimateLimit() { return schema.limits?.estimate_max_chars || 300000; }
+    // Inspected by automated UI tests.
+    window.__estimateState = () => ({
+      state: est.state, seq: est.seq, chars: lastEstimate ? lastEstimate.characters : null,
+      estimated: lastEstimate ? lastEstimate.estimated_seconds : null,
+      plan_id: lastEstimate ? lastEstimate.plan_id : null, breakdown: lastEstimate ? lastEstimate.breakdown : null,
+      inflight: !!est.ctrl, pendingWhileBusy: est.pendingWhileBusy,
+    });
+    window.__fmtDuration = (x) => fmtDuration(x);
+    window.__pageId = PAGE_ID;
+    function markEstimateOutdated() {
+      if (lastEstimate && est.state === "fresh") est.state = "outdated";
+      renderPanel();
+    }
+    // User-visible change (text or a setting): bumps the input revision, which
+    // dismisses a finished job's result, and re-estimates. queueEstimate alone
+    // (e.g. the deferred estimate after a job) keeps the result shown.
+    function scheduleEstimate() {
+      inputRev += 1;
+      queueEstimate();
+    }
+    function queueEstimate() {
+      est.failed = false;                 // a new attempt: clear any earlier failure
+      est.seq += 1;                       // any reply still on its way is now stale
+      clearTimeout(est.timer);
+      markEstimateOutdated();
+      markCompareStale();
+      budgetInputsChanged(true);
+      if (jobActive) { est.pendingWhileBusy = true; return; }
+      const n = codeInput.value.length;
+      const delay = n < 20000 ? 300 : n < 100000 ? 600 : 1000;
+      est.timer = setTimeout(runEstimate, delay);
+    }
+    async function runEstimate() {
+      est.pendingWhileBusy = false;
+      const seq = est.seq;
+      const code = codeInput.value;
+      if (est.ctrl) { est.ctrl.abort(); est.ctrl = null; }
+      if (!code) {
+        lastEstimate = null; est.key = null; est.state = "empty"; lastValid = true;
+        setText(estimateText, "Estimate: paste some text to see a prediction.");
+        updateStats(); renderPanel(); pollStatus();
+        return;
+      }
+      if (code.length > estimateLimit()) {
+        lastEstimate = null; est.key = null; est.state = "toolarge";
+        setText(estimateText, `Estimate unavailable: text is longer than ${estimateLimit().toLocaleString()} characters.`);
+        updateStats(); renderPanel();
+        return;
+      }
+      const payload = { ...buildPayload(code), stats_only: true, channel: chan("estimate") };
+      const key = JSON.stringify(payload);
+      if (key === est.key && lastEstimate) {
+        est.state = "fresh"; renderPanel();
+        if ($("budgetBox").open && budget.wanted) scheduleBudget(0);
+        return;
+      }
+      est.state = "calculating";
+      renderPanel();
+      const ctrl = new AbortController();
+      est.ctrl = ctrl;
+      let res;
+      try {
+        res = await api("/preview", "POST", payload, ctrl.signal);
+      } catch (err) {
+        if (est.ctrl === ctrl) est.ctrl = null;
+        if (isAbort(err) || seq !== est.seq) return;   // replaced by a newer request
+        retryEstimate(seq, "The app did not answer.");
+        return;
+      } finally {
+        if (est.ctrl === ctrl) est.ctrl = null;
+      }
+      if (seq !== est.seq) return;          // input changed meanwhile: a newer request follows
+      if (res.data && res.data.superseded) {
+        // Nothing newer was sent from this tab, so this should not happen;
+        // never leave the panel stuck on "calculating": try again.
+        retryEstimate(seq, "The calculation was interrupted.");
+        return;
+      }
+      est.retries = 0;
+      est.failed = false;
+      if (!res.ok) {
+        lastValid = false; lastEstimate = null; est.key = null; est.state = "error";
+        est.message = res.data.error || "Fix the settings below.";
+        setText(estimateText, "Estimate unavailable: fix the settings below.");
+        showMsg("error", res.data.error && !res.data.details ? res.data.error : "Some settings are invalid:", res.data.details);
+        startBtn.disabled = true;
+        updateStats(); renderPanel();
+        return;
+      }
+      lastValid = true;
+      lastEstimate = res.data.stats;
+      lastEstimate.warnings = res.data.warnings || [];
+      est.key = key;
+      est.state = "fresh";
+      const st = res.data.stats;
+      estimateText.innerHTML = "";
+      const strong = document.createElement("strong");
+      strong.textContent = `Predicted: ${fmtDuration(st.estimated_seconds)} typing`;
+      estimateText.append(strong, document.createTextNode(
+        ` · ~${st.effective_wpm.toFixed(0)} effective WPM · ${st.thinking_pauses} thinking pauses` +
+        (st.corrections ? ` · ${st.corrections} corrections` : "") +
+        (st.content_type && st.content_type !== "n/a" ? ` · detected ${st.content_type}` : "")));
+      const warns = res.data.warnings || [];
+      if (warns.length) showMsg("warn", "Note:", warns);
+      else if (behaviourMsg.classList.contains("error") || behaviourMsg.classList.contains("warn")) showMsg("info", "");
+      updateStats();
+      renderPanel();
+      pollStatus();
+      if ($("budgetBox").open && budget.wanted) scheduleBudget(0);
+    }
+    // Bounded automatic retry for estimates (network failure or an
+    // unexpected "superseded" reply); after that, an explanation and a
+    // manual retry (any change, or clicking the estimate panel).
+    function retryEstimate(seq, why) {
+      est.retries = (est.retries || 0) + 1;
+      if (est.retries <= 3) {
+        est.state = lastEstimate ? "outdated" : "calculating";
+        renderPanel();
+        clearTimeout(est.timer);
+        est.timer = setTimeout(() => { if (seq === est.seq) { est.key = null; runEstimate(); } }, 400 * est.retries);
+        return;
+      }
+      // Retries exhausted: no further automatic attempt. Show why, keep any
+      // previous estimate visibly outdated, and offer Retry.
+      est.retries = 0;
+      est.key = null;
+      est.failed = true;
+      est.state = "error";
+      est.message = `${why} Click Retry estimate, or change anything, to try again.`;
+      renderPanel();
+    }
+    function manualRetry() { est.retries = 0; est.key = null; queueEstimate(); }
+    $("estRetry").addEventListener("click", manualRetry);
+    $("estPanel").addEventListener("click", (e) => {
+      if (e.target.closest("details, button, input")) return;
+      if (est.failed) manualRetry();
+    });
+    $("rerollBtn").addEventListener("click", () => { planSeed = newSeed(); scheduleEstimate(); showMsg("info", "Picked a new random variation."); });
+
+    function renderGrid(rows) {
+      const grid = $("estGrid");
+      const sig = JSON.stringify(rows);
+      if (grid.dataset.sig === sig) return;
+      grid.dataset.sig = sig;
+      grid.innerHTML = "";
+      for (const [k, v] of rows) {
+        const d = document.createElement("div");
+        d.dataset.stat = k;
+        const dt = document.createElement("dt"); dt.textContent = k;
+        const dd = document.createElement("dd"); dd.textContent = v;
+        d.append(dt, dd);
+        grid.appendChild(d);
+      }
+    }
+    // Percentages are shares of the total completion time (typing +
+    // countdown), so the category rows and the countdown row add up to 100 %.
+    function renderBreakdown(stats, countdown) {
+      const table = $("estBreakdown");
+      table.innerHTML = "";
+      if (!stats || !stats.breakdown) return;
+      const whole = (stats.estimated_seconds || 0) + (countdown || 0);
+      const share = (sec) => (whole > 0 ? `${(100 * sec / whole).toFixed(1)}%` : "");
+      const head = document.createElement("tr");
+      for (const [text, cls] of [["Category", ""], ["Time", "num"], ["Share of total completion time", "num"]]) {
+        const th = document.createElement("th"); th.textContent = text; if (cls) th.className = cls; head.appendChild(th);
+      }
+      table.appendChild(head);
+      const add = (label, sec, cls) => {
+        const tr = document.createElement("tr");
+        if (cls) tr.className = cls;
+        const a = document.createElement("td"); a.textContent = label;
+        const b = document.createElement("td"); b.className = "num"; b.textContent = fmtDuration(sec);
+        const c = document.createElement("td"); c.className = "num"; c.textContent = share(sec);
+        tr.append(a, b, c);
+        table.appendChild(tr);
+      };
+      for (const [key, label] of BREAKDOWN_LABELS) add(label, stats.breakdown[key] || 0);
+      add("Total typing time", stats.estimated_seconds || 0, "total");
+      add("Countdown", countdown || 0);
+      add("Total completion time", whole, "total");
+    }
+    window.__renderBreakdown = renderBreakdown;  // used by automated UI tests
+    function setBadge(text, cls) {
+      const b = $("estBadge");
+      setText(b, text);
+      b.className = `est-badge ${cls || ""}`;
+    }
+
+    // One renderer for both views: the estimate for the next job, and live
+    // progress of the running (or just finished) job.
+    // inputRev counts changes to the text or any setting; jobRun records the
+    // plan and the inputRev of the job this page started. A finished job's
+    // summary is shown only while nothing has changed since that job started,
+    // so status polling can never put a stale result over a newer estimate.
+    let inputRev = 0;
+    let jobRun = null;        // { planId, inputRev }
+    function renderPanel() {
+      if (!schema) return;
+      const s = lastStatus || {};
+      const st = s.state || "idle";
+      const live = st === "planning" || st === "countdown" || st === "typing" || st === "paused";
+      if (starting && !live) {
+        estPanel.classList.remove("is-stale");
+        setBadge("planning…", "calc");
+        setText($("estFinish"), "Planning the job…");
+        return;
+      }
+      if (live) return renderLive(s, st);
+      if (st === "completed" && jobRun && jobRun.planId === s.plan_id && jobRun.inputRev === inputRev) {
+        return renderResult(s);
+      }
+      renderEstimate();
+    }
+    function renderEstimate() {
+      const cd = countdownSeconds();
+      const e = lastEstimate;
+      setText($("estTitle"), "Total completion time");
+      $("estRetry").hidden = !est.failed;
+      estPanel.classList.toggle("is-stale", est.state === "outdated" || est.state === "calculating" || (est.failed && !!e));
+      const badge = est.failed ? [e ? "outdated: update failed" : "update failed", "err"]
+        : ({ calculating: ["calculating…", "calc"], outdated: ["outdated", "stale"], error: ["unavailable", "err"], toolarge: ["unavailable", "err"], fresh: ["estimate", ""], empty: ["estimate", ""] }[est.state] || ["estimate", ""]);
+      setBadge(badge[0], badge[1]);
+      if (!e) {
+        setText($("estTotal"), "—");
+        const msg = est.state === "calculating" ? "Calculating…"
+          : est.state === "toolarge" ? `Too long to estimate in advance (over ${estimateLimit().toLocaleString()} characters). The job's own plan is shown once it starts.`
+          : est.state === "error" ? `No estimate: ${est.message}`
+          : "Paste some text to see how long it will take.";
+        setText($("estFinish"), msg);
+        renderGrid([["Countdown", fmtDuration(cd)]]);
+        $("estBreakdown").innerHTML = "";
+        return;
+      }
+      const total = e.estimated_seconds + cd;
+      setText($("estTotal"), fmtDuration(total));
+      setText($("estFinish"), est.failed ? `Outdated: these figures are from the previous estimate. Updating failed: ${est.message}`
+        : est.state === "fresh" ? `Expected finish if started now: ${fmtClock(total)}`
+        : est.state === "calculating" ? "Recalculating for the latest changes…" : "Outdated: recalculating shortly…");
+      const reach = e.wpm_mode === "overall" && e.target_reachable === false ? " (target not reachable)" : "";
+      renderGrid([
+        ["Estimated typing time", fmtDuration(e.estimated_seconds)],
+        ["Countdown", fmtDuration(cd)],
+        ["Characters · lines", `${e.characters.toLocaleString()} · ${e.lines.toLocaleString()}`],
+        ["Target WPM", `${Math.round(e.target_wpm)} (${e.wpm_mode === "overall" ? "overall" : "base"})`],
+        ["Predicted effective WPM", `${e.effective_wpm.toFixed(1)}${reach}`],
+        ["Pauses and overhead", fmtDuration(Math.max(0, e.estimated_seconds - (e.breakdown?.typing || 0)))],
+      ]);
+      renderBreakdown(e, cd);
+    }
+    let resumeLeft = 0;
+    function renderLive(s, st) {
+      estPanel.classList.remove("is-stale");
+      if (st === "planning") {
+        setText($("estTitle"), "Total completion time");
+        setBadge("planning…", "calc");
+        setText($("estFinish"), "Planning the job… Stop cancels it before anything is typed.");
+        return;
+      }
+      setBadge(st === "paused" ? "paused" : st === "countdown" ? "countdown" : "live", st === "paused" ? "stale" : "live");
+      setText($("estTitle"), st === "countdown" ? "Time until finished (countdown running)" : "Estimated time remaining");
+      const typingLeft = s.remaining_seconds ?? s.estimated_seconds;
+      const resumeWait = st === "paused" && resumeTimer ? resumeLeft : 0;
+      const left = typingLeft + (s.countdown_seconds_left || 0) + resumeWait;
+      setText($("estTotal"), fmtDuration(left));
+      setText($("estFinish"), st === "paused"
+        ? (resumeTimer ? `Resuming in ${resumeLeft}s. Expected finish: ${fmtClock(left)}` : `Paused: remaining time is frozen; the finish time moves while paused (now ${fmtClock(left)}).`)
+        : `Expected finish: ${fmtClock(left)}`);
+      const progress = s.estimated_seconds > 0 ? Math.min(100, 100 * s.planned_progress_seconds / s.estimated_seconds) : 0;
+      renderGrid([
+        ["Elapsed typing time", fmtDuration(s.elapsed_seconds)],
+        ["Estimated remaining", fmtDuration(typingLeft)],
+        ["Progress", `${progress.toFixed(1)}%`],
+        ["Current effective WPM", s.current_wpm ? s.current_wpm.toFixed(1) : "—"],
+        ["Characters done", `${(s.chars_done || 0).toLocaleString()} of ${(s.chars_total || 0).toLocaleString()}`],
+        ["Characters remaining", (s.chars_remaining || 0).toLocaleString()],
+        ...(st === "countdown" ? [["Countdown left", fmtDuration(s.countdown_seconds_left)]] : []),
+        ["Predicted typing time", fmtDuration(s.estimated_seconds)],
+      ]);
+      if (runningPlan && runningPlan.stats && runningPlan.stats.plan_id === s.plan_id) renderBreakdown(runningPlan.stats, 0);
+    }
+    function renderResult(s) {
+      estPanel.classList.remove("is-stale");
+      setText($("estTitle"), "Finished");
+      setBadge("completed", "live");
+      setText($("estTotal"), fmtDuration(s.elapsed_seconds));
+      setText($("estFinish"), s.estimate_error_percent === null && s.backend === "dryrun"
+        ? `Dry run: nothing was typed and waits were skipped. ${fmtDuration(s.estimated_seconds)} was estimated. Change the text or a setting to see the next estimate.`
+        : `Typing took ${fmtDuration(s.elapsed_seconds)}; ${fmtDuration(s.estimated_seconds)} was estimated (${fmtPct(s.estimate_error_percent)}). Change the text or a setting to see the next estimate.`);
+      renderGrid([
+        ["Predicted duration", fmtDuration(s.estimated_seconds)],
+        ["Actual duration", fmtDuration(s.elapsed_seconds)],
+        ["Estimation error", fmtPct(s.estimate_error_percent)],
+        ["Characters", (s.chars_total || 0).toLocaleString()],
+        ["Average effective WPM", s.current_wpm ? s.current_wpm.toFixed(1) : "—"],
+        ["Time paused", fmtDuration(s.paused_seconds || 0)],
+      ]);
+    }
+    // ---- Finish within: required WPM for a time budget ----
+    const budget = { seq: 0, timer: null, ctrl: null, wanted: false, result: null };
+    function budgetSecondsWanted() {
+      const v = (id) => Math.max(0, Math.floor(Number($(id).value) || 0));
+      return v("budgetH") * 3600 + v("budgetM") * 60 + v("budgetS");
+    }
+    function budgetInputsChanged(settingsOnly = false) {
+      // Always invalidate a calculation in flight, even before a first result.
+      budget.seq += 1;
+      if (budget.ctrl) { budget.ctrl.abort(); budget.ctrl = null; }
+      $("budgetApply").disabled = true;
+      if (budget.result) {
+        const r = $("budgetResult");
+        r.classList.remove("bad");
+        setText(r, "Outdated: recalculating…");
+      }
+      if ($("budgetBox").open && budget.wanted && !settingsOnly) scheduleBudget(500);
+    }
+    function scheduleBudget(delay = 500) {
+      clearTimeout(budget.timer);
+      budget.timer = setTimeout(runBudget, delay);
+    }
+    async function runBudget() {
+      const r = $("budgetResult");
+      const code = codeInput.value;
+      const secs = budgetSecondsWanted();
+      budget.wanted = true;
+      if (!code) { setText(r, "Paste some text first."); return; }
+      if (secs < 1) { setText(r, "Enter a time of at least 1 second."); return; }
+      if (code.length > (schema.limits?.budget_max_chars || 100000)) { setText(r, `Finish within works for texts up to ${(schema.limits?.budget_max_chars || 100000).toLocaleString()} characters.`); return; }
+      if (jobActive) { setText(r, "Available when no job is running."); return; }
+      const seq = ++budget.seq;
+      if (budget.ctrl) budget.ctrl.abort();
+      const ctrl = new AbortController();
+      budget.ctrl = ctrl;
+      r.classList.remove("bad");
+      setText(r, "Calculating with the real planner…");
+      let res;
+      try { res = await api("/estimate/budget", "POST", { ...buildPayload(code), budget_seconds: secs, channel: chan("budget") }, ctrl.signal); }
+      catch (err) {
+        if (!isAbort(err) && seq === budget.seq) { r.classList.add("bad"); setText(r, "Could not reach the app. Click Calculate to try again."); }
+        return;
+      }
+      finally { if (budget.ctrl === ctrl) budget.ctrl = null; }
+      if (seq !== budget.seq) return;
+      if (res.data && res.data.superseded) { setText(r, "The calculation was interrupted. Click Calculate to try again."); return; }
+      if (!res.ok) { r.classList.add("bad"); setText(r, `Could not calculate: ${res.data.error || "error"}`); return; }
+      const d = res.data;
+      budget.result = d;
+      if (d.achievable) {
+        setText(r, `Required speed: ${d.required_wpm} WPM. Predicted completion ${fmtDuration(d.predicted_total_seconds)} (typing ${fmtDuration(d.predicted_seconds)} + ${fmtDuration(d.countdown)} countdown), within ${fmtDuration(d.budget_seconds)}. Fastest possible with these settings: ${fmtDuration(d.min_total_seconds)} at ${d.min_wpm} WPM.`);
+        $("budgetApply").disabled = Number(wpmEl.value) === d.required_wpm;
+        $("budgetApply").dataset.wpm = d.required_wpm;
+      } else {
+        r.classList.add("bad");
+        setText(r, `Not achievable within ${fmtDuration(d.budget_seconds)}. ${d.reason} Minimum achievable with the current profile and settings: ${fmtDuration(d.min_total_seconds)} including the countdown.`);
+        $("budgetApply").disabled = true;
+      }
+      window.__lastBudget = d;  // inspected by automated UI tests
+    }
+    for (const id of ["budgetH", "budgetM", "budgetS"]) $(id).addEventListener("input", () => { budget.wanted = true; budgetInputsChanged(); scheduleBudget(500); });
+    $("budgetCalc").addEventListener("click", () => { clearTimeout(budget.timer); runBudget(); });
+    $("budgetApply").addEventListener("click", () => {
+      const w = Number($("budgetApply").dataset.wpm);
+      if (!Number.isFinite(w)) return;
+      wpmEl.value = w;
+      wpmRange.value = Math.min(2000, Math.max(25, w));
+      settingsChanged();
+      showMsg("info", `WPM set to ${w} to finish within ${fmtDuration(budgetSecondsWanted())}.`);
+    });
+
+    // ---- Compare typing times across built-in profiles (on demand) ----
+    const cmp = { seq: 0, ctrl: null, rows: null, stale: false };
+    function markCompareStale() {
+      if (cmp.ctrl) {               // a comparison in flight is now for old settings
+        cmp.ctrl.abort(); cmp.ctrl = null; cmp.seq += 1;
+        setText($("compareStatus"), "Settings changed: click Compare profiles to calculate again.");
+      }
+      if (!cmp.rows) return;
+      cmp.stale = true;
+      setText($("compareStatus"), "Outdated: click Compare profiles to refresh.");
+      renderCompare();
+    }
+    function renderCompare() {
+      const table = $("compareTable");
+      table.innerHTML = "";
+      if (!cmp.rows) return;
+      const cd = countdownSeconds();
+      const head = document.createElement("tr");
+      for (const [t, cls] of [["Profile", ""], ["Typing", "num"], ["With countdown", "num"], ["Effective WPM", "num"], ["", ""]]) {
+        const th = document.createElement("th"); th.textContent = t; if (cls) th.className = cls; head.appendChild(th);
+      }
+      table.appendChild(head);
+      const currentRow = cmp.rows.find((r) => r.profile === "current");
+      const samePreset = !isUserProfile() && !isModified() ? state.profileId : null;
+      for (const row of cmp.rows) {
+        if (row.profile === "current" && samePreset) continue;  // identical to the preset row
+        const tr = document.createElement("tr");
+        const isCurrent = row.profile === "current" || row.profile === samePreset;
+        if (isCurrent) tr.className = "current";
+        const cells = [row.profile === "current" ? `${profileName()} (current settings)` : row.label,
+          fmtDuration(row.estimated_seconds), fmtDuration(row.estimated_seconds + cd), row.effective_wpm.toFixed(1)];
+        cells.forEach((v, i) => { const td = document.createElement("td"); td.textContent = v; if (i) td.className = "num"; tr.appendChild(td); });
+        const td = document.createElement("td");
+        if (row.profile !== "current" && !isCurrent) {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "secondary small"; b.textContent = "Use";
+          b.setAttribute("aria-label", `Use ${row.label}`);
+          b.addEventListener("click", () => { profileSelect.value = row.profile; profileSelect.dispatchEvent(new Event("change")); });
+          td.appendChild(b);
+        } else if (isCurrent) td.textContent = "selected";
+        tr.appendChild(td);
+        table.appendChild(tr);
+      }
+      if (cmp.stale) table.style.opacity = "0.55"; else table.style.opacity = "";
+    }
+    async function runCompare() {
+      const code = codeInput.value;
+      const status = $("compareStatus");
+      if (!code) { setText(status, "Paste some text first."); return; }
+      if (code.length > (schema.limits?.compare_max_chars || 100000)) { setText(status, `Comparison works for texts up to ${(schema.limits?.compare_max_chars || 100000).toLocaleString()} characters.`); return; }
+      if (jobActive) { setText(status, "Available when no job is running."); return; }
+      const seq = ++cmp.seq;
+      if (cmp.ctrl) cmp.ctrl.abort();
+      const ctrl = new AbortController();
+      cmp.ctrl = ctrl;
+      setText(status, "Calculating…");
+      let res;
+      try { res = await api("/estimate/compare", "POST", { ...buildPayload(code), channel: chan("compare") }, ctrl.signal); }
+      catch (err) {
+        if (!isAbort(err) && seq === cmp.seq) setText(status, "Could not reach the app. Click Compare profiles to try again.");
+        return;
+      }
+      finally { if (cmp.ctrl === ctrl) cmp.ctrl = null; }
+      if (seq !== cmp.seq) return;
+      if (res.data && res.data.superseded) { setText(status, "The comparison was interrupted. Click Compare profiles to try again."); return; }
+      if (!res.ok) { setText(status, `Could not compare: ${res.data.error || "error"}`); return; }
+      cmp.rows = res.data.rows;
+      cmp.stale = false;
+      setText(status, `At ${Math.round(res.data.wpm)} WPM. Click Use to switch profile.`);
+      renderCompare();
+      window.__lastCompare = res.data;  // inspected by automated UI tests
+    }
+    $("compareRun").addEventListener("click", runCompare);
+    $("compareBox").addEventListener("toggle", () => { if ($("compareBox").open && (!cmp.rows || cmp.stale)) runCompare(); });
+
+    // ---- preview player ----
+    const pv = {
+      events: [], cum: null, idx: 0, vt: 0, playing: false, paused: false, speed: 1, lastReal: 0, raf: 0,
+      typed: 0, thinking: 0, corrections: 0, recent: [], stats: null, truncated: false,
+    };
+    const pvText = $("pvText");
+    const pvTypo = $("pvTypo");
+    const pvOut = $("pvOut");
+    const pvStatus = $("pvStatus");
+    const pvTextNode = document.createTextNode("");
+    const pvTypoNode = document.createTextNode("");
+    pvText.appendChild(pvTextNode);
+    pvTypo.appendChild(pvTypoNode);
+
+    function pvButtons() {
+      $("pvPause").disabled = !(pv.playing && !pv.paused);
+      $("pvResume").disabled = !(pv.playing && pv.paused);
+      $("pvRestart").disabled = pv.events.length === 0;
+      $("pvStop").disabled = !(pv.playing || pvCtrl);
+    }
+    function pvReset() {
+      cancelAnimationFrame(pv.raf);
+      pv.idx = 0; pv.vt = 0; pv.typed = 0; pv.thinking = 0; pv.corrections = 0; pv.recent = [];
+      pvTextNode.data = ""; pvTypoNode.data = "";
+    }
+    function pvApply(ev) {
+      const [delay, op, val, flag = ""] = ev;
+      pv.recent.push([delay, flag]);
+      if (pv.recent.length > 160) pv.recent.shift();
+      if (flag.includes("T")) pv.thinking += 1;
+      if (flag.includes("C")) pv.corrections += 1;
+      if (op === "b") {
+        if (pvTypoNode.length) pvTypoNode.deleteData(pvTypoNode.length - 1, 1);
+        return;
+      }
+      if (op === "k" || op === "w") return;  // editor helper key, or the final settle wait: nothing visible
+      const ch = op === "c" ? val : op === "n" ? "\n" : op === "t" ? "\t" : "";
+      if (flag.includes("E")) { pvTypoNode.appendData(ch); return; }
+      if (pvTypoNode.length) { pvTextNode.appendData(pvTypoNode.data); pvTypoNode.data = ""; }
+      pvTextNode.appendData(ch);
+      pv.typed += 1;
+    }
+    function pvRenderStats() {
+      const st = pv.stats;
+      const box = $("pvStats");
+      if (!st) { box.innerHTML = ""; return; }
+      const rows = [
+        ["Target WPM", `${st.target_wpm.toFixed(0)} (${st.wpm_mode})`],
+        ["Predicted effective WPM", st.effective_wpm.toFixed(1)],
+        ["Predicted active WPM", st.active_wpm.toFixed(1)],
+        ["Predicted duration", fmtDuration(st.estimated_seconds)],
+        ["Characters", st.characters.toLocaleString()],
+        ["Thinking pauses", `${pv.thinking} / ${st.thinking_pauses}`],
+        ["Corrections", `${pv.corrections} / ${st.corrections}`],
+        ["Total pause time", `${st.pause_seconds.toFixed(1)} s`],
+        ["Preview time", fmtDuration(pv.vt / 1000)],
+      ];
+      box.innerHTML = "";
+      for (const [k, v] of rows) {
+        const d = document.createElement("div");
+        d.className = "pv-stat";
+        d.dataset.stat = k;
+        const a = document.createElement("div"); a.className = "k"; a.textContent = k;
+        const b = document.createElement("div"); b.className = "v"; b.textContent = v;
+        d.append(a, b);
+        box.appendChild(d);
+      }
+    }
+    function pvDrawGraph() {
+      const c = $("ikiGraph");
+      const ctx = c.getContext("2d");
+      const w = c.width, h = c.height;
+      ctx.clearRect(0, 0, w, h);
+      const data = pv.recent;
+      if (!data.length) return;
+      const sorted = data.map((d) => d[0]).sort((a, b) => a - b);
+      const cap = Math.max(50, sorted[Math.floor(sorted.length * 0.9)] * 1.6);
+      const bw = w / 160;
+      data.forEach(([delay, flag], i) => {
+        const v = Math.min(1, delay / cap);
+        ctx.fillStyle = flag.includes("T") ? "#f0ad4e" : (flag.includes("C") || flag.includes("E") || flag.includes("F")) ? "#e55353" : flag.includes("R") ? "#8b96aa" : "#4f8cff";
+        ctx.fillRect(i * bw + 1, h - v * (h - 6), Math.max(1, bw - 2), v * (h - 6));
+      });
+      ctx.fillStyle = "#8b96aa";
+      ctx.font = "11px sans-serif";
+      ctx.fillText(`${Math.round(cap)} ms`, 4, 12);
+    }
+    function pvStatusText() {
+      if (!pv.playing) return;
+      if (pv.paused) { pvStatus.textContent = "Preview paused."; return; }
+      const next = pv.events[pv.idx];
+      const wait = next ? pv.cum[pv.idx] - pv.vt : 0;
+      if (next && next[3] && next[3].includes("T") && wait > 250) pvStatus.textContent = "Thinking pause...";
+      else if (next && next[3] && next[3].includes("C") && wait > 100) pvStatus.textContent = "Noticing a mistake...";
+      else pvStatus.textContent = `Typing preview... ${pv.typed.toLocaleString()} characters`;
+    }
+    function pvFinish() {
+      pv.playing = false; pv.paused = false;
+      pvStatus.textContent = pv.truncated
+        ? `Preview finished. It showed the first ${pv.events.length.toLocaleString()} keystrokes; statistics cover the whole text.`
+        : "Preview finished. No keystrokes were sent.";
+      pvButtons(); pvRenderStats(); pvDrawGraph();
+    }
+    function pvTick(now) {
+      if (!pv.playing || pv.paused) return;
+      pv.vt += (now - pv.lastReal) * pv.speed;
+      pv.lastReal = now;
+      let applied = 0;
+      while (pv.idx < pv.events.length && pv.cum[pv.idx] <= pv.vt) { pvApply(pv.events[pv.idx]); pv.idx += 1; applied += 1; }
+      if (applied) { pvOut.scrollTop = pvOut.scrollHeight; pvDrawGraph(); }
+      pvStatusText();
+      pvRenderStats();
+      if (pv.idx >= pv.events.length) { pvFinish(); return; }
+      pv.raf = requestAnimationFrame(pvTick);
+    }
+    function pvStart() {
+      pvReset();
+      pv.playing = true; pv.paused = false;
+      const sp = $("pvSpeed").value;
+      if (sp === "instant") {
+        for (const ev of pv.events) pvApply(ev);
+        pv.idx = pv.events.length;
+        pv.vt = pv.cum.length ? pv.cum[pv.cum.length - 1] : 0;
+        pvOut.scrollTop = pvOut.scrollHeight;
+        pvFinish();
+        return;
+      }
+      pv.speed = Number(sp);
+      pv.lastReal = performance.now();
+      pvButtons();
+      pv.raf = requestAnimationFrame(pvTick);
+    }
+    // Only the latest preview request may start playback: older replies, and
+    // replies that arrive after Stop, are ignored (and their requests aborted).
+    let pvSeq = 0;
+    let pvCtrl = null;
+    async function pvLoad() {
+      const src = $("pvSource").value;
+      const text = src === "code" ? SAMPLE_CODE : src === "prose" ? SAMPLE_PROSE : codeInput.value;
+      if (!text) { pvStatus.textContent = "Paste some text first, or choose a sample."; return; }
+      const seq = ++pvSeq;
+      if (pvCtrl) pvCtrl.abort();
+      const ctrl = new AbortController();
+      pvCtrl = ctrl;
+      pvStatus.textContent = "Planning preview...";
+      $("pvStop").disabled = false;
+      let res;
+      try {
+        res = await api("/preview", "POST", { ...buildPayload(text), channel: chan("preview") }, ctrl.signal);
+      } catch (err) {
+        if (pvCtrl === ctrl) pvCtrl = null;
+        if (seq === pvSeq) { pvStatus.textContent = isAbort(err) ? "Preview cancelled." : "Could not reach the app. Click Preview to try again."; pvButtons(); }
+        return;
+      } finally {
+        if (pvCtrl === ctrl) pvCtrl = null;
+      }
+      if (seq !== pvSeq) return;
+      if (res.data && res.data.superseded) { pvStatus.textContent = "The preview was interrupted. Click Preview to try again."; pvButtons(); return; }
+      if (!res.ok) {
+        pvStatus.textContent = `Preview failed: ${res.data.error || "unknown error"}`;
+        if (res.data.details) showMsg("error", "Some settings are invalid:", res.data.details);
+        return;
+      }
+      pv.events = res.data.events;
+      pv.stats = res.data.stats;
+      pv.truncated = res.data.truncated;
+      pv.cum = new Float64Array(pv.events.length);
+      let t = 0;
+      pv.events.forEach((ev, i) => { t += ev[0]; pv.cum[i] = t; });
+      window.__lastPreview = res.data;  // inspected by automated UI tests
+      pvStart();
+    }
+    $("pvPlay").addEventListener("click", pvLoad);
+    $("previewBtn").addEventListener("click", () => {
+      $("pvSource").value = "input";
+      $("previewCard").scrollIntoView({ behavior: "smooth", block: "start" });
+      pvLoad();
+    });
+    $("pvPause").addEventListener("click", () => { if (pv.playing) { pv.paused = true; cancelAnimationFrame(pv.raf); pvStatusText(); pvButtons(); } });
+    $("pvResume").addEventListener("click", () => {
+      if (pv.playing && pv.paused) { pv.paused = false; pv.lastReal = performance.now(); pvButtons(); pv.raf = requestAnimationFrame(pvTick); }
+    });
+    $("pvRestart").addEventListener("click", () => { if (pv.events.length) pvStart(); });
+    $("pvStop").addEventListener("click", () => {
+      pvSeq += 1;                       // a preview still being planned will not start
+      if (pvCtrl) { pvCtrl.abort(); pvCtrl = null; }
+      cancelAnimationFrame(pv.raf); pv.playing = false; pv.paused = false;
+      pvStatus.textContent = "Preview stopped."; pvButtons();
+    });
+    $("pvSpeed").addEventListener("change", () => {
+      const sp = $("pvSpeed").value;
+      if (!pv.playing) return;
+      if (sp === "instant") {
+        while (pv.idx < pv.events.length) { pvApply(pv.events[pv.idx]); pv.idx += 1; }
+        pv.vt = pv.cum[pv.cum.length - 1] || 0;
+        pvFinish();
+      } else { pv.speed = Number(sp); }
+    });
+
+    async function initBehaviour() {
+      const res = await api("/pacing/schema");
+      if (!res.ok) { showMsg("error", "Could not load typing settings from the app."); return; }
+      schema = res.data;
+      for (const f of schema.fields) fieldMap[f.name] = f;
+      loadStore();
+      buildControls();
+      renderProfileSelect();
+      const last = store.last;
+      let id = "natural_balanced";
+      let settings = null;
+      if (last && typeof last.profile === "string") {
+        const valid = isUserProfile(last.profile) ? !!store.profiles[last.profile.slice(5)] : !!presetById(last.profile);
+        if (valid) { id = last.profile; settings = last.settings; }
+        if (typeof last.classic_enabled === "boolean") state.classicEnabled = last.classic_enabled;
+        if (Number.isFinite(last.wpm)) { wpmEl.value = last.wpm; wpmRange.value = Math.min(2000, Math.max(25, last.wpm)); }
+      }
+      selectProfile(id, id === "classic" ? null : settings);
+      renderProfileSelect();
+      window.__behaviourReady = true;
+    }
+
     loadInfo();
     updateStats();
     updateStartLabel();
+    initBehaviour();
     setInterval(pollStatus, 250);
     pollStatus();
   </script>

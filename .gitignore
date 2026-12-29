@@ -1,11 +1,32 @@
+# Python caches and builds
 __pycache__/
 *.py[cod]
 *$py.class
-.venv/
-venv/
 dist/
 build/
 *.spec
+
+# Virtual environments
+.venv/
+venv/
+
+# Editors and OS files
 .DS_Store
 .vscode/
 .idea/
+
+# Generated patches and reports
+*.patch
+*.diff
+*_REPORT.md
+*-report.md
+
+# Screenshots and test or benchmark output
+report-screenshots/
+screenshots/
+*.png
+bench*.json
+*.log
+
+# Typing profiles exported from the page (personal settings)
+*.autotyper-profile.json

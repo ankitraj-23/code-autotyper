@@ -21,12 +21,17 @@ from typing import Optional, Sequence
 
 from autotyper import (
     MAX_WPM,
-    TyperConfig,
+    MIN_WPM,
+    ConfigError,
     TypingSession,
-    build_actions,
-    estimate_duration,
-    prepare_text,
-    timing_for_wpm,
+    add_pacing_arguments,
+    build_plan,
+    format_duration,
+    format_plan_stats,
+    print_completion,
+    pacing_payload_from_args,
+    print_profiles,
+    resolve_job_config,
 )
 
 DEFAULT_INPUT_FILE = Path(__file__).resolve().parent / "input_code.txt"
@@ -104,11 +109,16 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=8765,
         help="Port for --ui server (default: 8765).",
     )
+    add_pacing_arguments(parser)
     return parser.parse_args(argv)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
+
+    if args.list_profiles:
+        print_profiles()
+        return 0
 
     if args.ui:
         from server import run_server
@@ -127,37 +137,44 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Error: {path} is empty.", file=sys.stderr)
         return 2
 
-    if args.wpm <= 0 or args.wpm > MAX_WPM:
-        print(f"Error: --wpm must be between 1 and {int(MAX_WPM)}.", file=sys.stderr)
+    if not MIN_WPM <= args.wpm <= MAX_WPM:
+        print(f"Error: --wpm must be between {int(MIN_WPM)} and {int(MAX_WPM)}.", file=sys.stderr)
         return 2
 
-    char_delay, key_dwell, shift_settle, symbol_delay, key_step_delay = timing_for_wpm(args.wpm)
-    config = TyperConfig(
-        mode=args.mode,
-        remote_os=args.remote_os,
-        backend="dryrun" if args.dry_run else args.backend,
-        char_delay=char_delay,
-        key_dwell=key_dwell,
-        shift_settle=shift_settle,
-        symbol_delay=symbol_delay,
-        key_step_delay=key_step_delay,
-        clear_auto_indent=not args.no_clear_indent,
-        eof_strip_autoclose=not args.no_strip_autoclose,
-        countdown=args.countdown,
-    )
+    payload = {
+        "mode": args.mode,
+        "remote_os": args.remote_os,
+        "backend": "dryrun" if args.dry_run else args.backend,
+        "wpm": args.wpm,
+        "clear_auto_indent": not args.no_clear_indent,
+        "eof_strip_autoclose": not args.no_strip_autoclose,
+        "countdown": args.countdown,
+    }
+    try:
+        payload.update(pacing_payload_from_args(args))
+        job = resolve_job_config(payload)
+    except ConfigError as exc:
+        for err in exc.errors:
+            print(f"Error: {err}", file=sys.stderr)
+        return 2
+    config = job.config
 
-    lines, warnings = prepare_text(raw_text)
-    actions = build_actions(lines, config)
-    est = estimate_duration(actions, key_dwell=config.key_dwell)
+    plan = build_plan(raw_text, config)
+    lines, warnings = plan.lines, job.warnings + plan.warnings
+    est = plan.stats["estimated_seconds"]
 
     print(f"File: {path.name} | {len(lines)} line(s), {sum(len(l) for l in lines)} char(s)")
     print(
         f"Settings: mode={config.mode}, remote_os={config.remote_os}, "
         f"wpm={args.wpm:.0f}, strip_autoclose={config.eof_strip_autoclose}, "
-        f"countdown={config.countdown}s | Est. typing time: ~{est:.1f}s"
+        f"profile={job.profile}, countdown={config.countdown}s | "
+        f"Est. typing time: ~{format_duration(est)} "
+        f"(total with countdown ~{format_duration(est + config.countdown)})"
     )
     for w in warnings:
         print(f"Warning: {w}", file=sys.stderr)
+    if args.stats:
+        print(format_plan_stats(plan, config.countdown))
 
     print("\n--- PREVIEW ---")
     for i, line in enumerate(lines, start=1):
@@ -179,7 +196,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     try:
         session = TypingSession(config, on_log=lambda m: print(m, flush=True))
-        ok = session.run_actions(actions, enable_hotkeys=True)
+        ok = session.run_plan(plan, enable_hotkeys=True)
+        print_completion(session, plan)
         return 0 if ok else 1
     except KeyboardInterrupt:
         print("\nInterrupted.")
